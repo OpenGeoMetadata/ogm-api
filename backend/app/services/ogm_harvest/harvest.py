@@ -3,14 +3,16 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, Optional
 
-from app.services.ogm_harvest.aardvark_reader import read_aardvark_records
+from app.services.ogm_harvest.aardvark_reader import ScanStatus, read_aardvark_records
 from app.services.ogm_harvest.dumps import OGMHarvestDumpWriter
 from app.services.ogm_harvest.importer import OGMResourceImporter
 from app.services.ogm_harvest.repo_sync import OGMRepoSync
 from app.services.ogm_harvest.repository import OGMHarvestRepository
 from app.services.ogm_harvest.search_index import sync_repo_search
+from app.services.ogm_harvest.withdrawals import read_withdrawals
 from app.services.thumbnail_refresh_service import refresh_thumbnail_cache_for_changed_resources
 
 logger = logging.getLogger(__name__)
@@ -57,8 +59,11 @@ async def harvest_repo(
 
         # Dump + streaming import
         dump_writer = OGMHarvestDumpWriter(repo_name=repo_name, run_id=run_id)
+        repo_dir = Path(sync_result.repo_dir)
+        log = read_withdrawals(repo_dir)
+        scan = ScanStatus()
         record_stream = (
-            (ref.record, ref.source_path) for ref in read_aardvark_records(sync_result.repo_dir)
+            (ref.record, ref.source_path) for ref in read_aardvark_records(repo_dir, scan=scan)
         )
 
         await repo.update_harvest_run(
@@ -80,12 +85,29 @@ async def harvest_repo(
         stats = await importer.upsert_stream(
             repo_name=repo_name,
             record_stream=record_stream,
+            scan=scan,
             source_commit_sha=head_sha,
             batch_size=500,
             run_started_at=run_started_at,
             ogm_run_id=run_id,
             progress_meta={"head_sha": head_sha, "repo_action": sync_result.action},
         )
+        withdrawals = {"entries": len(log.entries), "invalid": log.invalid, "applied": 0}
+        if log.entries:
+            if not stats.get("scan_complete") or stats["errors"] or stats["skipped"]:
+                withdrawals["deferred"] = len(log.entries)
+                logger.warning("Deferring withdrawals after incomplete harvest of %s", repo_name)
+            else:
+                withdrawals.update(
+                    await repo.apply_withdrawals(repo_name, run_id, list(log.entries))
+                )
+                if withdrawals["still_published"]:
+                    logger.warning(
+                        "%s: retained %d withdrawn IDs still published",
+                        repo_name,
+                        withdrawals["still_published"],
+                    )
+        stats["withdrawals"] = withdrawals
         await repo.update_harvest_run(
             ogm_id=run_id,
             ogm_stats_json={

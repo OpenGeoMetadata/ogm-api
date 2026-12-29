@@ -234,3 +234,25 @@ def test_repository_archived_disables_existing_repo_without_queuing(monkeypatch)
     assert FakeRepo.rows["edu.umn"]["ogm_enabled"] is False
     assert FakeRepo.rows["edu.umn"]["ogm_tags"]["ogm_archived"] is True
     assert queued == []
+
+
+@pytest.mark.parametrize(
+    "name,path,expected",
+    [
+        ("edu.example", "withdrawn.json", True),
+        ("edu.example", "other/withdrawn.json", False),
+        ("edu.umass", "Imagery/1951/photo.json", True),
+        ("edu.umass", "README.md", False),
+        ("edu.harvard", "ogm-aardvark/record.json", True),
+    ],
+)
+def test_manifest_and_alternate_layout_pushes(name, path, expected):
+    assert (
+        ogm_webhook._push_touches_aardvark(
+            {
+                "repository": {"full_name": f"OpenGeoMetadata/{name}"},
+                "commits": [{"modified": [path]}],
+            }
+        )
+        is expected
+    )

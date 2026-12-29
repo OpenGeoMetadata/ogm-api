@@ -2,9 +2,9 @@
 
 
 def metadata_root(repo_name: str) -> str:
-    # Lunaris publishes Aardvark JSON directly under provider directories.
+    # Lunaris groups records by provider and UMass by resource class.
     # Keep this explicit: scanning arbitrary utility repos would ingest fixtures.
-    if repo_name == "ca.lunaris":
+    if repo_name in {"ca.lunaris", "edu.umass"}:
         return "."
     if repo_name == "edu.harvard":
         return "ogm-aardvark"

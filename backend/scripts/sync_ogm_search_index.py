@@ -16,6 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.services.cache_service import CacheService  # noqa: E402
+from app.services.resource_representation_cache import delete_resource_representations  # noqa: E402
 from scripts import reindex_atomic as bulk  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,11 @@ async def sync_search(repo_name: str | None = None, batch_size: int = 1000) -> d
             stats["indexed"] += result["indexed"]
             stats["errors"] += len(published) - result["indexed"]
             if unpublished:
+                withdrawn = [str(r["id"]) for r in rows if r["publication_state"] == "withdrawn"]
+                if withdrawn:
+                    cache = CacheService()
+                    await delete_resource_representations(withdrawn, cache_service=cache)
+                    await cache.invalidate_tags({f"resource:{rid}" for rid in withdrawn})
                 result = await bulk.es.bulk(
                     operations=[
                         {"delete": {"_index": index_name, "_id": rid}} for rid in unpublished

@@ -576,6 +576,42 @@ class OGMHarvestRepository:
         await database.execute(stmt)
         return len(rows)
 
+    async def apply_withdrawals(
+        self, repo_name: str, run_id: int, ids: list[str]
+    ) -> Dict[str, int]:
+        """Only withdraw this source's missing records with no current publisher."""
+        # One snapshot for the membership checks and update. Keep the source rows
+        # so sync_repo_search can retry deletes and a new import can restore the ID.
+        row = await database.fetch_one(
+            """
+            WITH candidates AS (
+                SELECT s.ogm_resource_id AS id, EXISTS (
+                    SELECT 1 FROM ogm_resource_state live
+                    WHERE live.ogm_resource_id = s.ogm_resource_id
+                      AND live.ogm_missing_since IS NULL
+                ) AS present
+                FROM ogm_resource_state s
+                JOIN ogm_repos repo ON repo.ogm_repo_name = s.ogm_repo_name
+                JOIN ogm_harvest_runs run ON run.ogm_repo_name = s.ogm_repo_name
+                WHERE s.ogm_repo_name = :repo_name AND repo.ogm_enabled
+                  AND run.ogm_id = :run_id AND run.ogm_status = 'running'
+                  AND s.ogm_resource_id = ANY(CAST(:ids AS varchar[]))
+            ), changed AS (
+                UPDATE resources r
+                SET publication_state = 'withdrawn', b1g_publication_state_s = 'withdrawn'
+                FROM candidates c
+                WHERE r.id = c.id AND NOT c.present
+                  AND lower(coalesce(nullif(r.b1g_publication_state_s, ''),
+                      nullif(r.publication_state, ''), 'published')) = 'published'
+                RETURNING r.id
+            )
+            SELECT (SELECT count(*) FROM changed) AS applied,
+                   (SELECT count(*) FROM candidates WHERE present) AS still_published
+            """,
+            {"repo_name": repo_name, "run_id": run_id, "ids": ids},
+        )
+        return dict(row)
+
     async def mark_missing_stale(
         self,
         ogm_repo_name: str,

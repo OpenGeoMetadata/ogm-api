@@ -24,7 +24,12 @@ async def list_resources(
 ):
     try:
         async with get_async_session() as session:
-            query = select(resources).offset(skip).limit(limit)
+            query = (
+                select(resources)
+                .where(resources.c.publication_state.is_distinct_from("withdrawn"))
+                .offset(skip)
+                .limit(limit)
+            )
             logger.debug("Executing resource list query: %s", query)
             result = await session.execute(query)
             results = result.fetchall()  # Get full rows instead of scalars

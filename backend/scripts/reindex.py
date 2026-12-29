@@ -42,6 +42,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+NOT_WITHDRAWN = "publication_state IS DISTINCT FROM 'withdrawn'"
+
 
 def _env_bool(name: str, default: bool = False) -> bool:
     val = os.getenv(name)
@@ -77,7 +79,7 @@ async def _db_id_stream(
     Yield lists of resource IDs using keyset pagination (ORDER BY id).
     """
     last_id: Optional[str] = None
-    where_parts: List[str] = []
+    where_parts: List[str] = [NOT_WITHDRAWN]
     params: Dict[str, object] = {}
     if published_only:
         if use_b1g_pub_state:
@@ -169,7 +171,7 @@ async def _verify_missing(
                 "SELECT id FROM resources WHERE publication_state = 'published' ORDER BY id"
             )
     else:
-        db_ids_sql = "SELECT id FROM resources ORDER BY id"
+        db_ids_sql = f"SELECT id FROM resources WHERE {NOT_WITHDRAWN} ORDER BY id"
     db_rows = await database.fetch_all(db_ids_sql)
     db_ids = {row["id"] for row in db_rows}
 
@@ -350,7 +352,7 @@ async def main():
                     "SELECT COUNT(*) FROM resources WHERE publication_state = 'published'"
                 )
         else:
-            db_count_sql = "SELECT COUNT(*) FROM resources"
+            db_count_sql = f"SELECT COUNT(*) FROM resources WHERE {NOT_WITHDRAWN}"
         db_count = (await database.fetch_one(db_count_sql))[0]
         es_count = (await es.count(index=index_name)).get("count", 0)
 

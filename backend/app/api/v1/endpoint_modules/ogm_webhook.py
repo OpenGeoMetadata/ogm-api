@@ -8,6 +8,7 @@ from typing import Any, Dict, Iterable, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 
+from app.services.ogm_harvest.layout import metadata_root
 from app.services.ogm_harvest.repository import OGMHarvestRepository
 from app.tasks.ogm_harvest import ogm_harvest_repo
 from scripts.populate_ogm_repos import build_repo_row, repo_has_metadata_aardvark
@@ -73,9 +74,13 @@ def _push_touches_aardvark(payload: Dict[str, Any]) -> bool:
     paths = _changed_paths([commit for commit in commits if isinstance(commit, dict)])
     if not paths:
         return True
-    return any(
-        path == "metadata-aardvark" or path.startswith("metadata-aardvark/") for path in paths
-    )
+    _, name = _repo_identity(payload)
+    root = metadata_root(name or "")
+    if "withdrawn.json" in paths:
+        return True
+    if root == ".":
+        return any(path.endswith(".json") for path in paths)
+    return any(path == root or path.startswith(f"{root}/") for path in paths)
 
 
 async def _repo_has_aardvark(repo_info: Dict[str, Any]) -> bool:

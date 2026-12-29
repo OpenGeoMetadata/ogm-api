@@ -3,17 +3,34 @@ import os
 from typing import Optional
 
 from dotenv import load_dotenv
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import select
 
 from app.api.errors import PUBLIC_ERROR_RESPONSES
+from db.models import resources
 from db.session import async_engine as engine
 from db.session import async_session
 
 # Load environment variables from .env file
 load_dotenv()
 
-# Create router
-router = APIRouter(responses=PUBLIC_ERROR_RESPONSES)
+
+async def check_withdrawal(request: Request) -> None:
+    """Check the current state before a cached response or subresource is served."""
+    resource_id = request.path_params.get("id")
+    if not resource_id:
+        return
+    async with engine.connect() as connection:
+        withdrawn = await connection.scalar(
+            select(resources.c.id).where(
+                resources.c.id == resource_id, resources.c.publication_state == "withdrawn"
+            )
+        )
+    if withdrawn:
+        raise HTTPException(status_code=404, detail="Resource not found")
+
+
+router = APIRouter(responses=PUBLIC_ERROR_RESPONSES, dependencies=[Depends(check_withdrawal)])
 
 # Logger
 logger = logging.getLogger(__name__)
@@ -74,7 +91,7 @@ def filter_resource_fields(resource_dict: dict, fields_param: Optional[str]) -> 
 # Import all endpoint modules to register routes
 # These imports must come after router/constants are defined
 # Export FastAPI imports for testing
-from fastapi import HTTPException, Query, Request  # noqa: E402, I001
+from fastapi import Query  # noqa: E402, I001
 from fastapi.responses import HTMLResponse, JSONResponse  # noqa: E402, I001
 
 # Export classes and utilities for testing
@@ -89,7 +106,6 @@ from app.services.link_service import LinkService  # noqa: E402, I001
 from app.services.ogm_field_mapper import OGMFieldMapper  # noqa: E402, I001
 from app.services.relationship_service import RelationshipService  # noqa: E402, I001
 from app.services.spatial_facet_service import SpatialFacetService  # noqa: E402, I001
-from db.models import resources  # noqa: E402, I001
 
 from . import (  # noqa: E402, I001
     list,

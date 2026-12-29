@@ -79,3 +79,33 @@ async def test_sync_refuses_to_report_success_when_documents_are_missing(monkeyp
         await sync.sync_search("repo")
     cache.invalidate_tags.assert_awaited_once()
     es.close.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [200, 404])
+async def test_withdrawal_retries_exact_delete_and_evicts_cached_records(monkeypatch, status):
+    rid = "old:identifier/1"
+    db = MagicMock(
+        connect=AsyncMock(),
+        disconnect=AsyncMock(),
+        fetch_all=AsyncMock(side_effect=[[{"id": rid, "publication_state": "withdrawn"}], []]),
+    )
+    es = MagicMock(
+        close=AsyncMock(), bulk=AsyncMock(return_value={"items": [{"delete": {"status": status}}]})
+    )
+    es.indices.exists = AsyncMock(return_value=True)
+    es.indices.refresh = AsyncMock()
+    cache = MagicMock(invalidate_tags=AsyncMock())
+    purge = AsyncMock()
+    monkeypatch.setattr(sync.bulk, "database", db)
+    monkeypatch.setattr(sync.bulk, "es", es)
+    monkeypatch.setattr(sync, "CacheService", lambda: cache)
+    monkeypatch.setattr(sync, "delete_resource_representations", purge)
+    monkeypatch.setenv("ELASTICSEARCH_INDEX", "test-index")
+    result = await sync.sync_search("repo")
+    assert result == {"processed": 1, "indexed": 0, "deleted": int(status == 200), "errors": 0}
+    es.bulk.assert_awaited_once_with(
+        operations=[{"delete": {"_index": "test-index", "_id": rid}}], refresh=False
+    )
+    purge.assert_awaited_once_with([rid], cache_service=cache)
+    cache.invalidate_tags.assert_any_await({f"resource:{rid}"})

@@ -62,7 +62,7 @@ async def test_harvest_requires_search_sync_before_reporting_success(monkeypatch
     monkeypatch.setattr(harvest, "OGMResourceImporter", lambda **kw: importer)
     monkeypatch.setattr(harvest, "OGMRepoSync", lambda **kw: syncer)
     monkeypatch.setattr(harvest, "OGMHarvestDumpWriter", lambda **kw: dump)
-    monkeypatch.setattr(harvest, "read_aardvark_records", lambda _: [])
+    monkeypatch.setattr(harvest, "read_aardvark_records", lambda _, **kwargs: [])
     monkeypatch.setattr(harvest, "sync_repo_search", search)
     if index_fails:
         with pytest.raises(RuntimeError, match="index unavailable"):
