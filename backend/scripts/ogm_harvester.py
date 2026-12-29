@@ -87,8 +87,10 @@ class OGMHarvester:
         for json_file in ogm_path.rglob("*.json"):
             if json_file.relative_to(ogm_path).parts[0] not in active_repos:
                 continue
-            # Skip layers.json files
-            if json_file.name == "layers.json":
+            # Repository manifests are not metadata records.
+            if json_file.name == "layers.json" or (
+                json_file.name == "withdrawn.json" and json_file.parent.parent == ogm_path
+            ):
                 self.logger.debug(f"skipping {json_file}; not a geoblacklight JSON document")
                 continue
 

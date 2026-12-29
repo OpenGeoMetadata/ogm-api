@@ -88,7 +88,7 @@ async def _create_versioned_index(index_name: str) -> None:
 
 def _published_where_clause(published_only: bool, use_b1g_pub_state: bool) -> str:
     if not published_only:
-        return "TRUE"
+        return "publication_state IS DISTINCT FROM 'withdrawn'"
     if use_b1g_pub_state:
         return "coalesce(b1g_publication_state_s, '') = 'published'"
     return "publication_state = 'published'"

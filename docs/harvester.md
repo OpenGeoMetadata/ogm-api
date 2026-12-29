@@ -66,11 +66,10 @@ The harvester denylist automatically excludes non-metadata repositories such as 
 
 Application discovery and harvesting share explicit metadata locations. Most
 repositories use `metadata-aardvark/`. Harvard (`edu.harvard`) publishes its discovery
-records under `ogm-aardvark/`. Lunaris (`ca.lunaris`) uses the repository root with
-records nested under provider directories. For that root layout, the reader
-accepts only records declaring `gbl_mdVersion_s: Aardvark` and skips hidden paths
-and `layers.json`. After deploying this support, the next repository discovery
-refresh enables Lunaris and the nightly pipeline harvests its records.
+records under `ogm-aardvark/`. Lunaris (`ca.lunaris`) groups records by provider
+and UMass Amherst (`edu.umass`) by resource class at the repository root.
+Both root layouts require `gbl_mdVersion_s: Aardvark`. The reader skips hidden
+paths, `layers.json` and the repository's root `withdrawn.json`.
 
 For the full application workflow, these backend scripts usually matter more than the standalone harvester:
 
@@ -79,6 +78,47 @@ For the full application workflow, these backend scripts usually matter more tha
 - `scripts/run_index.py`
 
 Those scripts populate the database tables used by the API and enqueue the nightly ingest pipeline, while `ogm_harvester.py` remains useful for direct inspection and lower-level debugging.
+
+## Withdrawing a record
+
+Follow the [OGM withdrawal convention](https://opengeometadata.org/withdraw-records/).
+Remove the metadata record and add its exact ID to `withdrawn.json` at the
+repository root. Keep previous entries in the file.
+
+```json
+{
+  "ogm_version": "1.0",
+  "withdrawn": [
+    {"id": "example-123", "date": "2026-03-14", "reason": "duplicate"}
+  ]
+}
+```
+
+The application reads the entire log during each harvest, including one
+triggered by a push that only changes the log. It accepts 1.x logs and assumes
+1.0 when the version is omitted, following GeoCombine. Use a full calendar
+date or a timestamp with a time zone. The last valid entry per ID wins.
+Invalid entries and unreadable or incompatible logs generate warnings.
+Unknown reasons become `other`. Notes stay out of API responses and logs.
+
+Only a complete metadata scan and successful import can mark memberships
+missing and apply withdrawals. Keep the metadata directory in Git even when
+removing its final record (for example, with a `.gitkeep` file). An ordinary
+missing file alone leaves the record searchable. A withdrawal requires prior
+membership in the requesting repository. If any repository still reports the
+ID as present, the record stays available. Memberships reflect the latest
+completed scan of each source, so a shared ID may need another nightly cycle.
+
+The application sets both publication fields to `withdrawn` and retains the
+database row and source history. Resource routes return HTTP 404. Search sync
+evicts cached representations and retries exact-ID Elasticsearch deletes on
+each run. Reindexing excludes withdrawn records. Republish the metadata to
+restore the record. Removing the log entry alone does not restore it.
+
+Check `ogm_harvest_runs.ogm_stats_json` for `withdrawals` counts, including
+newly applied, invalid, still published and deferred entries. The
+`search_index.deleted` count measures actual index deletions. A retry can
+succeed with zero deletions. No database migration is required.
 
 After a successful repository upsert, the application detects new records and
 changes to thumbnail-bearing fields (references, image fields, access rights,

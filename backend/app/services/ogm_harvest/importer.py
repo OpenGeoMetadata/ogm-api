@@ -14,7 +14,7 @@ from app.services.distribution_sync import (
     sync_distributions_for_resource,
 )
 from app.services.language_service import ensure_b1g_language
-from app.services.ogm_harvest.aardvark_reader import extract_record_id
+from app.services.ogm_harvest.aardvark_reader import ScanStatus, extract_record_id
 from app.services.ogm_harvest.repository import OGMHarvestRepository
 from app.services.relationship_sync import (
     sync_relationships_for_batch,
@@ -413,6 +413,7 @@ class OGMResourceImporter:
         ogm_run_id: Optional[int] = None,
         progress_meta: Optional[Dict[str, Any]] = None,
         progress_min_seconds: float = 5.0,
+        scan: ScanStatus | None = None,
     ) -> Dict[str, int]:
         """
         Streaming import variant: consumes an iterator of (record, source_path) and upserts
@@ -592,7 +593,12 @@ class OGMResourceImporter:
         # final heartbeat for import stage (ensures recent timestamp even for small repos)
         await _maybe_progress(force=True)
 
-        await self.repo.mark_missing_stale(repo_name, run_started_at=run_started_at)
+        # Other repositories rely on these memberships when checking withdrawals.
+        if scan is not None:
+            stats["read_errors"] = scan.errors
+            stats["scan_complete"] = scan.complete and not scan.errors
+        if stats.get("scan_complete", True) and not stats["errors"] and not stats["skipped"]:
+            await self.repo.mark_missing_stale(repo_name, run_started_at=run_started_at)
         if error_samples:
             stats["error_samples"] = error_samples
             stats["error_signatures"] = [

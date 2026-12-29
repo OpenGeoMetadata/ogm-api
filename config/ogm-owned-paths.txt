@@ -25,13 +25,16 @@ backend/scripts/run_migrations.py
 backend/scripts/populate_ogm_repos.py
 backend/db/migrations/backfill_resources_from_legacy_items.py
 backend/app/api/v1/endpoint_modules/ogm_webhook.py
-backend/app/services/ogm_harvest/repository.py
+backend/app/services/ogm_harvest/
+backend/scripts/sync_ogm_search_index.py
 backend/app/tasks/ogm_harvest.py
 backend/conftest.py
 backend/tests/db/migrations/
 backend/tests/db/migrations/test_backfill_resources_from_legacy_items.py
 backend/tests/api/v1/test_ogm_webhook.py
 backend/tests/services/test_ogm_harvest_repository.py
+backend/tests/services/test_ogm_withdrawals.py
+backend/tests/scripts/test_sync_ogm_search_index.py
 backend/tests/tasks/test_ogm_harvest_tasks.py
 backend/tests/integration/test_mkdocs_interactive_examples.py
 backend/tests/services/test_image_service.py

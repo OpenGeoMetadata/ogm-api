@@ -22,7 +22,12 @@ def setup_function():
 
 @pytest.mark.parametrize(
     "name,suffix",
-    [("ca.lunaris", ""), ("edu.harvard", "/ogm-aardvark"), ("edu.example", "/metadata-aardvark")],
+    [
+        ("ca.lunaris", ""),
+        ("edu.umass", ""),
+        ("edu.harvard", "/ogm-aardvark"),
+        ("edu.example", "/metadata-aardvark"),
+    ],
 )
 def test_discovery_uses_supported_metadata_root(monkeypatch, name, suffix):
     def fake_get(url, token, params, timeout):

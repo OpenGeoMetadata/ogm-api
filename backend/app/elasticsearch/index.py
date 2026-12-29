@@ -243,7 +243,9 @@ async def index_resources():
 
 async def fetch_resources_for_index():
     """Fetch resource rows and attach current OGM repo memberships."""
-    resource_rows = await database.fetch_all(resources.select())
+    resource_rows = await database.fetch_all(
+        resources.select().where(resources.c.publication_state.is_distinct_from("withdrawn"))
+    )
     ogm_rows = await database.fetch_all(
         ogm_resource_state.select().with_only_columns(
             ogm_resource_state.c.ogm_resource_id,
@@ -1016,7 +1018,12 @@ async def reindex_resources():
 
         while True:
             # Fetch a chunk of documents from the database
-            query = resources.select().order_by(resources.c.id).limit(chunk_size)
+            query = (
+                resources.select()
+                .where(resources.c.publication_state.is_distinct_from("withdrawn"))
+                .order_by(resources.c.id)
+                .limit(chunk_size)
+            )
             if last_id is not None:
                 query = query.where(resources.c.id > last_id)
             chunk = await database.fetch_all(query)
